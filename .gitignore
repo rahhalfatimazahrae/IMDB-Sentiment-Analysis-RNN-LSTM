@@ -1,7 +1,18 @@
+# Environnement virtuel
 .venv/
+
+# Python
 __pycache__/
 *.pyc
+
+# Tests
 .pytest_cache/
+
+# Modèles Keras
 .keras/
-artifacts/
+
+# Données volumineuses
 data/*.csv
+
+# Fichiers CSV
+*.csv
