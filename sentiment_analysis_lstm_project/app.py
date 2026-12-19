@@ -1,5 +1,12 @@
 """Application Streamlit : analyse de sentiment de critiques de films (EN)."""
 import os
+import sys
+from pathlib import Path
+
+# Ajouter la racine du dépôt au chemin Python pour retrouver le package src.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 os.environ.setdefault("KERAS_BACKEND", "tensorflow")
@@ -49,8 +56,8 @@ st.write(
 models = available_models()
 if not models:
     st.error(
-        "Aucun modèle trouvé. Lancez d'abord `python train.py` pour entraîner "
-        "les modèles et créer le dossier `artifacts/`."
+        "Aucun modèle trouvé. Vérifiez que les fichiers .keras sont présents dans "
+        "`sentiment_analysis_lstm_project/artifacts/`."
     )
     st.stop()
 
