@@ -3,7 +3,7 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 DATA_PATH = ROOT_DIR / "data" / "IMDB Dataset.csv"
-ARTIFACTS_DIR = ROOT_DIR / "artifacts"
+ARTIFACTS_DIR = ROOT_DIR / "sentiment_analysis_lstm_project" / "artifacts"
 
 # Reproductibilité
 SEED = 42
