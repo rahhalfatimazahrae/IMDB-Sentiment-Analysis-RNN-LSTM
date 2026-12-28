@@ -18,6 +18,7 @@ from pathlib import Path
 
 import keras
 import numpy as np
+import pandas as pd
 import sklearn
 import tensorflow as tf
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -63,7 +64,7 @@ def balanced_sample(df, sample_size, seed=config.SEED):
         for label, count in counts.items()
     ]
     return (
-        __import__("pandas").concat(parts)
+        pd.concat(parts)
         .sample(frac=1, random_state=seed)
         .reset_index(drop=True)
     )
