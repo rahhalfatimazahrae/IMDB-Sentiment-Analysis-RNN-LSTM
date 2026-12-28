@@ -1,80 +1,155 @@
 # Analyse de sentiment IMDB : SimpleRNN, LSTM et BiLSTM
 
 ## 1. Présentation
-Classification de critiques de films en anglais (**positive** / **negative**) avec trois réseaux récurrents, comparés à une baseline TF-IDF + régression logistique. Une application Streamlit permet de tester les modèles.
 
-Dataset : *IMDB Dataset of 50K Movie Reviews* (CSV, colonnes `review` et `sentiment`).
+Projet de **NLP et Deep Learning** qui classe des critiques de films en anglais en deux catégories : **positive** ou **negative**.
 
-## 2. Structure
+Trois réseaux récurrents sont étudiés :
+- SimpleRNN ;
+- LSTM ;
+- BiLSTM (LSTM bidirectionnel).
+
+Une baseline **TF-IDF + régression logistique** sert de référence classique. Une application Streamlit permet ensuite de tester les modèles entraînés sur de nouvelles critiques.
+
+**Dataset :** *IMDB Dataset of 50K Movie Reviews*, avec les colonnes `review` et `sentiment`. Le CSV n'est pas inclus dans le dépôt.
+
+## 2. Structure réelle du dépôt
+
 ```text
-sentiment_analysis_lstm_project/
-├── train.py              # point d'entrée de l'entraînement
-├── app.py                # application Streamlit
+.
+├── README.md
 ├── requirements.txt
 ├── pytest.ini
-├── data/                 # y placer "IMDB Dataset.csv"
+├── train.py                         # point d'entrée de l'entraînement
 ├── src/
-│   ├── config.py         # chemins et hyperparamètres
-│   ├── data.py           # chargement, nettoyage, découpage, vectorisation
-│   ├── models.py         # SimpleRNN, LSTM, BiLSTM
-│   ├── evaluate.py       # métriques et graphiques
-│   ├── predict.py        # chargement des modèles et prédiction
-│   └── train.py          # pipeline complet
-├── tests/test_pipeline.py
-└── artifacts/            # créé par l'entraînement
-    ├── simple_rnn.keras, lstm.keras, bilstm.keras
-    ├── results.json, model_comparison.png
-    └── <modèle>_training.png, <modèle>_confusion_matrix.png
+│   ├── config.py                    # chemins et hyperparamètres
+│   ├── data.py                      # nettoyage, split et vectorisation
+│   ├── models.py                    # SimpleRNN, LSTM et BiLSTM
+│   ├── train.py                     # pipeline d'entraînement
+│   ├── evaluate.py                  # métriques et graphiques
+│   └── predict.py                   # chargement et prédiction
+├── tests/
+│   └── test_pipeline.py
+├── sentiment_analysis_lstm_project/
+│   ├── app.py                       # application Streamlit
+│   └── artifacts/
+│       ├── simple_rnn.keras
+│       ├── lstm.keras
+│       ├── bilstm.keras
+│       ├── results.json
+│       └── graphiques d'évaluation
+└── data/
+    └── IMDB Dataset.csv             # à ajouter localement
 ```
+
+Les dossiers `data/` et les données CSV sont volontairement exclus de Git pour éviter de versionner un fichier volumineux.
 
 ## 3. Installation
-Python 3.10 à 3.12 recommandé.
+
+Python **3.10 à 3.12** est recommandé.
+
+Créer et activer l'environnement virtuel depuis la racine du dépôt :
+
 ```bash
 python -m venv .venv
-source .venv/bin/activate        # Windows : .venv\Scripts\activate
+
+# Windows
+.venv\Scripts\activate
+
+# macOS / Linux
+source .venv/bin/activate
+```
+
+Installer les dépendances :
+
+```bash
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
-Placer `IMDB Dataset.csv` dans `data/`.
 
-## 4. Utilisation
-```bash
-python train.py                                    # SimpleRNN + BiLSTM
-python train.py --models simple_rnn lstm bilstm    # les trois modèles
-python train.py --sample 2000 --epochs 1           # test rapide
-streamlit run app.py                               # application
-python -m pytest                                   # tests
+Télécharger le fichier *IMDB Dataset.csv* depuis la source du dataset (Kaggle : [IMDB Dataset of 50K Movie Reviews](https://www.kaggle.com/datasets/lakshmi25npathi/imdb-dataset-of-50k-movie-reviews)), puis le placer dans :
+
+```text
+data/IMDB Dataset.csv
 ```
 
+## 4. Exécution
+
+Toutes les commandes suivantes doivent être lancées depuis la **racine du dépôt**.
+
+### Entraîner les modèles
+
+Entraîner les modèles définis par défaut (SimpleRNN et BiLSTM) :
+
+```bash
+python train.py
+```
+
+Entraîner les trois architectures :
+
+```bash
+python train.py --models simple_rnn lstm bilstm
+```
+
+Lancer un essai rapide sur un sous-échantillon :
+
+```bash
+python train.py --sample 2000 --epochs 1
+```
+
+Les résultats et modèles sont enregistrés dans `sentiment_analysis_lstm_project/artifacts/`.
+
+### Lancer l'application
+
+```bash
+streamlit run sentiment_analysis_lstm_project/app.py
+```
+
+L'application utilise les modèles déjà enregistrés dans `sentiment_analysis_lstm_project/artifacts/`. Il n'est donc pas nécessaire de réentraîner les modèles pour tester une critique, à condition que les fichiers `.keras` soient présents.
+
+### Lancer les tests
+
+```bash
+python -m pytest
+```
+
+Les tests utilisent un petit jeu de données synthétique ; ils ne nécessitent pas le CSV IMDB complet.
+
 ## 5. Méthodologie
-1. Nettoyage : suppression des balises HTML, des doublons (422 sur 50 000) et des critiques à étiquettes contradictoires.
-2. Découpage stratifié 70 / 15 / 15 (train / validation / test), graine 42.
-3. Vectorisation `TextVectorization` (10 000 mots, 250 tokens), **vocabulaire appris sur le train uniquement**.
-4. `Embedding(mask_zero=True)` : le padding est ignoré par la couche récurrente. Sans cela, un SimpleRNN lit des dizaines de zéros avant de prédire.
-5. Les trois modèles partagent la même architecture, seule la couche récurrente change : `Embedding(64) → RNN(64) → Dropout → Dense(32) → Dropout → Dense(1)`.
-6. Adam (clipnorm 1.0), arrêt anticipé sur `val_loss` (patience 2), meilleur modèle restauré.
-7. Export de bout en bout (texte brut → probabilité) avec contrôle automatique que le modèle rechargé reproduit les prédictions.
 
-## 5 bis. Résultats mesurés
-Jeu de test : 7 437 critiques jamais vues. Mesures obtenues avec Python 3.12, TensorFlow 2.22, Keras 3.16, CPU, une seule graine. Elles peuvent varier selon votre environnement ; vos propres valeurs sont écrites dans `artifacts/results.json`.
+1. **Nettoyage :** suppression des balises HTML, des lignes sans texte/étiquette, des doublons et des critiques identiques associées à des sentiments contradictoires.
+2. **Découpage :** séparation stratifiée train / validation / test (70 % / 15 % / 15 %), avec la graine 42.
+3. **Vectorisation :** couche `TextVectorization` limitée à 10 000 termes et 250 tokens par critique. Le vocabulaire est appris sur le train uniquement.
+4. **Embedding :** couche `Embedding(mask_zero=True)` afin que le padding ne soit pas interprété comme du contenu.
+5. **Réseaux :** `Embedding → couche récurrente → Dropout → Dense → Dropout → Sigmoid`. La couche récurrente varie selon le modèle. Le BiLSTM concatène les sorties avant et arrière : sa représentation de sortie est donc plus large que celle du SimpleRNN et du LSTM.
+6. **Optimisation :** Adam, clipping des gradients (`clipnorm=1.0`) et arrêt anticipé sur la perte de validation (`val_loss`).
+7. **Évaluation :** Accuracy, Precision, Recall, F1-score, ROC AUC et matrice de confusion.
+8. **Export :** chaque modèle est sauvegardé avec son vectoriseur dans un fichier `.keras`, puis rechargé pour vérifier la cohérence des prédictions.
 
-| Modèle | Accuracy | Precision | Recall | F1 | AUC | Epoch retenue |
-|---|---|---|---|---|---|---|
-| Baseline TF-IDF + LogReg | 0,897 | 0,886 | 0,912 | 0,899 | 0,964 | - |
-| SimpleRNN | 0,855 | 0,846 | 0,868 | 0,857 | 0,926 | 3 |
-| LSTM | 0,851 | 0,800 | 0,938 | 0,863 | 0,938 | 1 |
-| BiLSTM | 0,865 | 0,821 | 0,934 | 0,874 | 0,947 | 1 |
+## 6. Résultats enregistrés
 
-Lecture prudente (bootstrap apparié, 2 000 rééchantillonnages) :
-- Le BiLSTM est significativement meilleur que le SimpleRNN (accuracy +1,0 pt, IC95 % [+0,3 ; +1,8]) et que le LSTM.
-- LSTM contre SimpleRNN : écart d'accuracy non significatif ; l'AUC du LSTM est significativement supérieur.
-- Les RNN restent sous la baseline TF-IDF.
-- Le LSTM et le BiLSTM sont biaisés vers la classe positive (recall > precision) : l'arrêt sur `val_loss` restaure l'epoch 1.
-- Ablation : sans masquage, le SimpleRNN tombe à 50,1 % d'accuracy (AUC 0,507, hasard). Le BiLSTM sans masquage a obtenu 87,3 % (AUC 0,938) : pour lui, l'intérêt du masquage n'est pas démontré (une seule exécution).
+Les résultats ci-dessous proviennent du fichier `sentiment_analysis_lstm_project/artifacts/results.json` actuellement présent dans le dépôt. Le jeu de test contient **7 437 critiques**.
 
-## 6. Pistes d'amélioration
-- Arrêt anticipé sur `val_accuracy` ou `val_auc` pour corriger le biais des LSTM.
-- Plusieurs graines pour estimer la variabilité.
-- Embeddings pré-entraînés, séquences plus longues.
+| Modèle | Accuracy | Precision | Recall | F1-score | ROC AUC |
+|---|---:|---:|---:|---:|---:|
+| Baseline TF-IDF + LogReg | **0,8971** | 0,8864 | 0,9118 | **0,8990** | **0,9639** |
+| SimpleRNN | 0,8548 | 0,8464 | 0,8682 | 0,8571 | 0,9255 |
+| LSTM | 0,8510 | 0,7997 | 0,9381 | 0,8634 | 0,9384 |
+| BiLSTM | 0,8649 | 0,8214 | 0,9338 | 0,8740 | 0,9473 |
 
-## 7. Limites
-Modèles entraînés sur des critiques de films en anglais ; sarcasme, négations complexes et avis très courts sont mal gérés. Projet pédagogique, pas un système de décision validé.
+### Interprétation
+
+- Parmi les réseaux récurrents, le **BiLSTM** obtient les meilleurs Accuracy, F1-score et ROC AUC sur cette exécution.
+- La baseline TF-IDF + régression logistique obtient de meilleurs résultats que les trois réseaux récurrents.
+- Le LSTM et le BiLSTM ont un Recall élevé, mais une Precision plus faible : ils prédisent relativement souvent la classe positive.
+- Les résultats sont issus d'une seule graine (42). Ils ne suffisent pas à établir une supériorité générale des modèles ; plusieurs exécutions seraient nécessaires pour mesurer leur variabilité.
+
+## 7. Limites et améliorations possibles
+
+- Les modèles sont entraînés sur des critiques en anglais ; ils ne sont pas adaptés aux textes français ou arabes.
+- Le sarcasme, les négations complexes et les critiques très courtes peuvent entraîner des erreurs.
+- Le seuil de décision est fixé à 0,5 ; une étude sur la validation pourrait aider à choisir un seuil adapté à l'objectif.
+- Les performances des réseaux récurrents peuvent être étudiées avec plusieurs graines, une recherche d'hyperparamètres et des embeddings pré-entraînés.
+- La baseline TF-IDF doit rester un point de comparaison : un modèle Deep Learning plus complexe n'est pas automatiquement meilleur.
+
+**Projet académique et pédagogique.** Les prédictions sont des estimations automatiques, pas une analyse parfaite de l'opinion d'un spectateur.
