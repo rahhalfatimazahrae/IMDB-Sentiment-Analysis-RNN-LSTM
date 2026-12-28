@@ -47,6 +47,28 @@ def parse_args(argv=None):
     return args
 
 
+def balanced_sample(df, sample_size, seed=config.SEED):
+    """Tire exactement N lignes, réparties au mieux entre les deux classes."""
+    if sample_size < 2:
+        raise ValueError("La taille de l'échantillon doit être au moins égale à 2.")
+    counts = {0: sample_size // 2, 1: sample_size - sample_size // 2}
+    available = df["label"].value_counts()
+    if any(int(available.get(label, 0)) < count for label, count in counts.items()):
+        raise ValueError(
+            f"Impossible de créer un échantillon équilibré de {sample_size} lignes : "
+            "une classe ne contient pas assez d'exemples."
+        )
+    parts = [
+        df.loc[df["label"] == label].sample(n=count, random_state=seed)
+        for label, count in counts.items()
+    ]
+    return (
+        __import__("pandas").concat(parts)
+        .sample(frac=1, random_state=seed)
+        .reset_index(drop=True)
+    )
+
+
 def run_baseline(train_df, test_df):
     """Baseline TF-IDF + régression logistique, ajustée sur train uniquement."""
     tfidf = TfidfVectorizer(
@@ -148,18 +170,7 @@ def main(argv=None):
         f"{stats['conflicting_removed']} lignes conflictuelles écartées)."
     )
     if args.sample is not None:
-        per_class = args.sample // 2
-        available = df["label"].value_counts()
-        if len(available) != 2 or int(available.min()) < per_class:
-            raise ValueError(
-                f"Impossible de créer un échantillon équilibré de {args.sample} lignes : "
-                "une classe ne contient pas assez d'exemples."
-            )
-        df = (
-            df.groupby("label", group_keys=False)
-            .sample(n=per_class, random_state=config.SEED)
-            .reset_index(drop=True)
-        )
+        df = balanced_sample(df, args.sample)
         print(f"Sous-échantillon équilibré : {len(df)} critiques.")
 
     train_df, val_df, test_df = split_dataset(df)
