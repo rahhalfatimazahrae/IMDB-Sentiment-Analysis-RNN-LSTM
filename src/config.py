@@ -19,7 +19,7 @@ RNN_UNITS = 64
 # Entraînement
 BATCH_SIZE = 128
 EPOCHS = 10
-PATIENCE = 2          # arrêt anticipé sur la val_loss
+PATIENCE = 2          # arrêt anticipé sur la ROC AUC de validation (val_auc)
 VAL_SIZE = 0.15       # part du dataset total
 TEST_SIZE = 0.15      # part du dataset total
 THRESHOLD = 0.5       # seuil de décision positif / négatif
