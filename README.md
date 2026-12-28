@@ -122,13 +122,13 @@ Les tests utilisent un petit jeu de données synthétique ; ils ne nécessitent 
 3. **Vectorisation :** couche `TextVectorization` limitée à 10 000 termes et 250 tokens par critique. Le vocabulaire est appris sur le train uniquement.
 4. **Embedding :** couche `Embedding(mask_zero=True)` afin que le padding ne soit pas interprété comme du contenu.
 5. **Réseaux :** `Embedding → couche récurrente → Dropout → Dense → Dropout → Sigmoid`. La couche récurrente varie selon le modèle. Le BiLSTM concatène les sorties avant et arrière : sa représentation de sortie est donc plus large que celle du SimpleRNN et du LSTM.
-6. **Optimisation :** Adam, clipping des gradients (`clipnorm=1.0`) et arrêt anticipé sur la perte de validation (`val_loss`).
-7. **Évaluation :** Accuracy, Precision, Recall, F1-score, ROC AUC et matrice de confusion.
+6. **Optimisation :** Adam, clipping des gradients (`clipnorm=1.0`) et arrêt anticipé sur l'AUC de validation (`val_auc`, à maximiser), avec restauration des meilleurs poids.
+7. **Évaluation :** Accuracy, Precision, Recall, F1-score, ROC AUC et matrice de confusion. Les courbes suivent Accuracy, ROC AUC et Loss pour train et validation.
 8. **Export :** chaque modèle est sauvegardé avec son vectoriseur dans un fichier `.keras`, puis rechargé pour vérifier la cohérence des prédictions.
 
 ## 6. Résultats enregistrés
 
-Les résultats ci-dessous proviennent du fichier `sentiment_analysis_lstm_project/artifacts/results.json` actuellement présent dans le dépôt. Le jeu de test contient **7 437 critiques**.
+Les résultats ci-dessous proviennent du fichier `sentiment_analysis_lstm_project/artifacts/results.json` enregistré dans le dépôt avant la dernière correction du critère d'arrêt anticipé. Ils constituent un point de référence historique ; il faut relancer l'entraînement pour mesurer l'effet du nouveau suivi `val_auc`. Le jeu de test de cette exécution contient **7 437 critiques**.
 
 | Modèle | Accuracy | Precision | Recall | F1-score | ROC AUC |
 |---|---:|---:|---:|---:|---:|
@@ -142,7 +142,7 @@ Les résultats ci-dessous proviennent du fichier `sentiment_analysis_lstm_projec
 - Parmi les réseaux récurrents, le **BiLSTM** obtient les meilleurs Accuracy, F1-score et ROC AUC sur cette exécution.
 - La baseline TF-IDF + régression logistique obtient de meilleurs résultats que les trois réseaux récurrents.
 - Le LSTM et le BiLSTM ont un Recall élevé, mais une Precision plus faible : ils prédisent relativement souvent la classe positive.
-- Les résultats sont issus d'une seule graine (42). Ils ne suffisent pas à établir une supériorité générale des modèles ; plusieurs exécutions seraient nécessaires pour mesurer leur variabilité.
+- Les résultats historiques sont issus d'une seule graine (42). Ils ne suffisent pas à établir une supériorité générale des modèles ; plusieurs exécutions seraient nécessaires pour mesurer leur variabilité.
 
 ## 7. Limites et améliorations possibles
 
