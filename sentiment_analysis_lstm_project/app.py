@@ -86,8 +86,11 @@ if st.button("Analyser l'avis", type="primary"):
 
         if n_words < 5:
             st.info("Avis très court : la prédiction est peu fiable.")
-        if n_words > config.MAX_LEN:
-            st.info(f"Seuls les {config.MAX_LEN} premiers mots de l'avis sont analysés.")
+        if len(review.split()) > config.MAX_LEN:
+            st.info(
+                f"L'avis dépasse {config.MAX_LEN} mots. Le modèle traite au maximum "
+                f"{config.MAX_LEN} tokens ; une partie du texte peut donc être tronquée."
+            )
 
 results = get_results()
 if results:
