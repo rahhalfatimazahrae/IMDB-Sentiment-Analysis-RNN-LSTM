@@ -16,7 +16,7 @@ from src.data import build_vectorizer, clean_text, load_dataset, split_dataset, 
 from src.evaluate import compute_metrics
 from src.models import MODEL_BUILDERS, build_inference_model
 from src.predict import available_models, count_words, label_from_proba, load_model, predict_proba
-from src.train import main as train_main
+from src.train import balanced_sample, main as train_main
 
 POSITIVE = ["great", "wonderful", "brilliant", "loved", "excellent", "superb", "moving", "fantastic"]
 NEGATIVE = ["awful", "terrible", "boring", "hated", "dreadful", "worst", "dull", "bad"]
@@ -30,7 +30,7 @@ def make_dataframe(n=120, seed=0):
         words = [rng.choice(POSITIVE if positive else NEGATIVE) for _ in range(12)]
         text = " ".join(words) + f" unique{i}<br /><br />The end."
         rows.append((text, "positive" if positive else "negative"))
-    rows += [rows[0], rows[1]]                                   # doublons exacts
+    rows += [rows[0], rows[1]]
     rows += [("Same text two labels", "positive"), ("Same text two labels", "negative")]
     return pd.DataFrame(rows, columns=["review", "sentiment"])
 
@@ -47,14 +47,13 @@ def dataset(csv_path):
     return load_dataset(csv_path)
 
 
-# ---------------------------------------------------------------- données
 def test_clean_text_removes_html_and_normalizes_spaces():
     assert clean_text("Great<br /><br />movie!  \n Really.") == "Great movie! Really."
 
 
 def test_load_dataset_cleans_and_deduplicates(dataset):
     df, stats = dataset
-    assert len(df) == 120                      # 120 uniques, doublons et conflits écartés
+    assert len(df) == 120
     assert stats["raw_rows"] == 124
     assert stats["conflicting_removed"] == 2
     assert stats["duplicates_removed"] == 2
@@ -67,12 +66,10 @@ def test_load_dataset_cleans_and_deduplicates(dataset):
 def test_load_dataset_errors(tmp_path):
     with pytest.raises(FileNotFoundError, match="IMDB Dataset.csv"):
         load_dataset(tmp_path / "absent.csv")
-
     bad_columns = tmp_path / "bad_columns.csv"
     pd.DataFrame({"text": ["a"], "label": ["positive"]}).to_csv(bad_columns, index=False)
     with pytest.raises(ValueError, match="Colonnes manquantes"):
         load_dataset(bad_columns)
-
     bad_label = tmp_path / "bad_label.csv"
     pd.DataFrame({"review": ["a"], "sentiment": ["neutral"]}).to_csv(bad_label, index=False)
     with pytest.raises(ValueError, match="Étiquettes inattendues"):
@@ -93,22 +90,37 @@ def test_split_is_disjoint_stratified_and_deterministic(dataset):
     assert test["review"].tolist() == test2["review"].tolist()
 
 
-# ---------------------------------------------------------- vectorisation
+def test_balanced_sample_returns_exact_even_and_odd_sizes(dataset):
+    df, _ = dataset
+    even = balanced_sample(df, 20)
+    odd = balanced_sample(df, 21)
+    assert len(even) == 20
+    assert even["label"].value_counts().to_dict() == {0: 10, 1: 10}
+    assert len(odd) == 21
+    assert odd["label"].value_counts().to_dict() == {0: 10, 1: 11}
+
+
+def test_balanced_sample_rejects_unavailable_class_count(dataset):
+    df, _ = dataset
+    with pytest.raises(ValueError, match="pas assez"):
+        balanced_sample(df, 121)
+
+
 def test_vectorizer_shape_padding_truncation_and_unknown():
     vectorizer = build_vectorizer(["good movie good", "bad movie bad", "good film"])
     out = vectorize(vectorizer, ["good movie", "good " * (config.MAX_LEN + 50), "zzzunknown"])
     assert out.shape == (3, config.MAX_LEN)
     assert out.dtype == np.int32
-    assert out[0, 0] != 0 and out[0, 1] != 0 and not out[0, 2:].any()   # padding à droite
-    assert (out[1] != 0).all()                                          # tronqué à MAX_LEN
-    assert out[2, 0] == 1 and not out[2, 1:].any()                      # 1 = mot inconnu
+    assert out[0, 0] != 0 and out[0, 1] != 0 and not out[0, 2:].any()
+    assert (out[1] != 0).all()
+    assert out[2, 0] == 1 and not out[2, 1:].any()
 
 
 def test_vectorizer_vocabulary_comes_from_training_data_only():
     vectorizer = build_vectorizer(["good movie", "bad movie"])
     vocabulary = vectorizer.get_vocabulary()
     assert "good" in vocabulary
-    assert "held" not in vocabulary          # mot présent uniquement hors entraînement
+    assert "held" not in vocabulary
     assert vectorize(vectorizer, ["held"])[0, 0] == 1
 
 
@@ -117,7 +129,6 @@ def test_vectorize_empty_input():
     assert vectorize(vectorizer, []).shape == (0, config.MAX_LEN)
 
 
-# ---------------------------------------------------------------- modèles
 @pytest.fixture(scope="module")
 def sample_batch():
     vectorizer = build_vectorizer(["great wonderful movie", "awful boring movie"])
@@ -135,13 +146,12 @@ def test_model_output_is_a_probability(name, sample_batch):
 
 @pytest.mark.parametrize("name", sorted(MODEL_BUILDERS))
 def test_padding_does_not_influence_predictions(name, sample_batch):
-    """Régression : sans mask_zero, le padding polluait la sortie du RNN."""
     _, _, x = sample_batch
     model = MODEL_BUILDERS[name]()
     before = model.predict(x, verbose=0)
     embedding = model.layers[0]
     weights = embedding.get_weights()[0]
-    weights[0] = np.random.default_rng(0).normal(size=weights.shape[1]) * 5.0  # vecteur du padding
+    weights[0] = np.random.default_rng(0).normal(size=weights.shape[1]) * 5.0
     embedding.set_weights([weights])
     after = model.predict(x, verbose=0)
     np.testing.assert_allclose(before, after, atol=1e-6)
@@ -156,7 +166,6 @@ def test_all_models_share_head_and_differ_only_by_recurrent_layer():
     assert heads["bilstm"][0] == "Bidirectional"
 
 
-# --------------------------------------------------- export et prédiction
 def test_inference_model_roundtrip_matches_core_model(tmp_path, sample_batch):
     vectorizer, texts, x = sample_batch
     core = MODEL_BUILDERS["bilstm"]()
@@ -174,15 +183,12 @@ def test_predict_proba_handles_html_strings_and_degenerate_input(tmp_path, sampl
     build_inference_model(vectorizer, MODEL_BUILDERS["simple_rnn"]()).save(path)
     model = load_model("simple_rnn", tmp_path)
     assert available_models(tmp_path) == ["simple_rnn"]
-
     plain = predict_proba(model, "great movie")
     html = predict_proba(model, "great<br /><br />movie")
     np.testing.assert_allclose(plain, html, atol=1e-6)
-
     many = predict_proba(model, ["great movie", "awful", "wonderful film"])
     assert many.shape == (3,)
-
-    degenerate = predict_proba(model, ["!!! 123", ""])      # séquences entièrement masquées
+    degenerate = predict_proba(model, ["!!! 123", ""])
     assert np.isfinite(degenerate).all()
 
 
@@ -198,20 +204,17 @@ def test_helpers():
     assert label_from_proba(0.4999) == "negative"
 
 
-# --------------------------------------------------------------- métriques
 def test_compute_metrics_known_values():
     y = [0, 0, 1, 1]
     perfect = compute_metrics(y, [0.1, 0.2, 0.8, 0.9])
     assert perfect["accuracy"] == perfect["f1_score"] == perfect["roc_auc"] == 1.0
     assert perfect["confusion_matrix"] == [[2, 0], [0, 2]]
-
     all_positive = compute_metrics(y, [0.9, 0.9, 0.9, 0.9])
     assert all_positive["accuracy"] == 0.5
     assert all_positive["recall"] == 1.0 and all_positive["precision"] == 0.5
     assert all_positive["confusion_matrix"] == [[0, 2], [0, 2]]
 
 
-# ------------------------------------------------- pipeline complet (bout en bout)
 def test_training_pipeline_end_to_end(csv_path, tmp_path):
     out = tmp_path / "artifacts"
     results = train_main(["--data", str(csv_path), "--models", "simple_rnn", "--epochs", "1",
@@ -220,10 +223,9 @@ def test_training_pipeline_end_to_end(csv_path, tmp_path):
     for filename in ("results.json", "model_comparison.png",
                      "simple_rnn_training.png", "simple_rnn_confusion_matrix.png"):
         assert (out / filename).is_file()
-
     saved = json.loads((out / "results.json").read_text(encoding="utf-8"))
     assert saved["split"]["train"] + saved["split"]["validation"] + saved["split"]["test"] == 120
     metrics = saved["models"]["simple_rnn"]
     assert 0.0 <= metrics["accuracy"] <= 1.0
     assert metrics["epochs_run"] == 1
-    assert results["baseline_tfidf_logreg"]["accuracy"] > 0.9    # données synthétiques triviales
+    assert results["baseline_tfidf_logreg"]["accuracy"] > 0.9
