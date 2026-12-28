@@ -17,6 +17,7 @@ import pandas as pd
 import streamlit as st
 
 from src import config
+from src.data import clean_text
 from src.predict import available_models, count_words, label_from_proba, load_model, predict_proba
 
 st.set_page_config(page_title="Sentiment Analysis", page_icon="💬", layout="centered")
@@ -86,10 +87,11 @@ if st.button("Analyser l'avis", type="primary"):
 
         if n_words < 5:
             st.info("Avis très court : la prédiction est peu fiable.")
-        if len(review.split()) > config.MAX_LEN:
+        token_count = len(clean_text(review).split())
+        if token_count > config.MAX_LEN:
             st.info(
-                f"L'avis dépasse {config.MAX_LEN} mots. Le modèle traite au maximum "
-                f"{config.MAX_LEN} tokens ; une partie du texte peut donc être tronquée."
+                f"Votre avis contient environ {token_count} tokens séparés par des espaces. "
+                f"Le modèle en conserve au maximum {config.MAX_LEN} ; la fin peut être ignorée."
             )
 
 results = get_results()
